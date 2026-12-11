@@ -24,6 +24,8 @@
 const API_URL = 'db.json';
 
 const API_CONFIGURED = true;
+// Отпечатки (SHA-256) паролей админов admin1–admin5. Пароль по отпечатку восстановить нельзя.
+const ADMIN_HASHES = {};
 
 let clubData = null;
 let currentPage = 'home';
@@ -374,10 +376,23 @@ function show(page) {
 
 // GitHub-режим: бэкенда больше нет, данные лежат в db.json рядом.
 // Заявки уходят сообщением в Telegram: администратор вносит их в db.json.
-// Пароль администратора никуда не отправляется и не проверяется.
-function postPayload(payload) {
+// Если заданы отпечатки админов, пароль проверяется по отпечатку (SHA-256),
+// а имя админа пишется в заявку — так ведётся журнал, кто что изменил.
+// Пока ADMIN_HASHES пуст, проверка пропускается.
+async function sha256hex_(text) {
+   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+   return Array.from(new Uint8Array(buf)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+async function postPayload(payload) {
    const clean = {};
-   Object.keys(payload).forEach(k => { if (k !== 'secret' && k !== 'admin') clean[k] = payload[k]; });
+   Object.keys(payload).forEach(k => { if (k !== 'secret') clean[k] = payload[k]; });
+   if (payload.secret && Object.keys(ADMIN_HASHES).length) {
+      const h = await sha256hex_(payload.secret);
+      const adminName = Object.keys(ADMIN_HASHES).find(n => ADMIN_HASHES[n] === h);
+      if (!adminName) { alert('Неверный пароль администратора'); throw new Error('bad admin password'); }
+      clean.admin = adminName;
+   }
    let text;
    if (clean.action === 'join') {
       text = 'Я участвую: «' + (clean.event || '') + '». Имя: ' + (clean.user || '');
@@ -386,9 +401,7 @@ function postPayload(payload) {
    }
    const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://zhiryakov2-dotcom.github.io/run-club-mini-app/') + '&text=' + encodeURIComponent(text);
    window.open(url, '_blank');
-   return Promise.resolve();
 }
-
 async function createEvent() {
   const title = document.getElementById('evTitle').value.trim();
   const date = document.getElementById('evDate').value.trim();
