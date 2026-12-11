@@ -21,9 +21,9 @@
 // !!! ВСТАВЬТЕ СЮДА URL развёрнутого веб-приложения из Apps Script:
 // Развернуть → Новое развёртывание → Веб-приложение → скопировать URL.
 // Выглядит так: https://script.google.com/macros/s/AKfyc.../exec
-const API_URL = 'https://script.google.com/macros/s/AKfycbwiELdnnc73FlwNmKewLHWXNf2-y2TBL3D3pvgg_bMc6I4ZiUIwyP0aSF4nWpnD28iV/exec';
+const API_URL = 'db.json';
 
-const API_CONFIGURED = typeof API_URL === 'string' && API_URL.indexOf('https://script.google.com/macros/s/') === 0;
+const API_CONFIGURED = true;
 
 let clubData = null;
 let currentPage = 'home';
@@ -372,15 +372,21 @@ function show(page) {
   });
 }
 
-async function postPayload(payload) {
-  // Apps Script отдаёт POST через редирект, поэтому ответ прочитать
-  // нельзя — используем no-cors и обновляем данные отдельным GET.
-  await fetch(API_URL, {
-    method: 'POST',
-    mode: 'no-cors',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
-  });
+// GitHub-режим: бэкенда больше нет, данные лежат в db.json рядом.
+// Заявки уходят сообщением в Telegram: администратор вносит их в db.json.
+// Пароль администратора никуда не отправляется и не проверяется.
+function postPayload(payload) {
+   const clean = {};
+   Object.keys(payload).forEach(k => { if (k !== 'secret' && k !== 'admin') clean[k] = payload[k]; });
+   let text;
+   if (clean.action === 'join') {
+      text = 'Я участвую: «' + (clean.event || '') + '». Имя: ' + (clean.user || '');
+   } else {
+      text = 'Заявка из приложения клуба (' + clean.action + '): ' + JSON.stringify(clean);
+   }
+   const url = 'https://t.me/share/url?url=' + encodeURIComponent('https://zhiryakov2-dotcom.github.io/run-club-mini-app/') + '&text=' + encodeURIComponent(text);
+   window.open(url, '_blank');
+   return Promise.resolve();
 }
 
 async function createEvent() {
@@ -656,7 +662,7 @@ async function join(eventName, btn) {
       username: user.username || '',
       event: eventName
     });
-    alert('Вы записались на тренировку!');
+    alert('Откроется Telegram — отправьте сообщение в группу клуба, и администратор внесёт вас в список участников.!');
     setTimeout(loadData, 1200);
   } catch (err) {
     alert('Ошибка записи. Попробуйте ещё раз.');
